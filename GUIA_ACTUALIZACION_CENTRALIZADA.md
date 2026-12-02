@@ -52,7 +52,7 @@ La versión pública muestra un único hito principal por pendiente y oculta los
 
 La página estática de GitHub Pages es **solo de consulta**; no hay edición remota desde el navegador. La autoridad para cambiar `datos.json` corresponde a quien tiene permisos sobre el repositorio GitHub. Si otras personas poseen permisos de escritura en ese repositorio, también podrían modificarlo: revisa **Settings → Collaborators**.
 
-El repositorio y el JSON son públicos porque el sitio de consulta es público. **No publiques datos personales, información reservada ni documentos sensibles**. El publicador excluye del JSON nuevo detalles de pagos, saldos, primeros devengados y adelantos; antes de publicar, revisa que los demás campos sean aptos para consulta pública.
+El repositorio y el JSON son públicos porque el sitio de consulta es público. **No publiques datos personales, información reservada ni documentos sensibles**. Los publicadores actualizados excluyen cuantías, montos contratados y adjudicados, importes presupuestales, detalles de pagos, saldos, primeros devengados y adelantos. Conserva esos datos únicamente en el Excel interno y revisa que las observaciones y capturas de cronogramas no incluyan importes. Si descargaste el publicador de Windows antes de este cambio, reemplázalo por la versión actual antes de publicar.
 
 La versión compartida requiere acceso a Internet. Si no es posible comprobar la fuente central, el aplicativo mostrará una advertencia en lugar de sustituirla por datos guardados localmente.
 

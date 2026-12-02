@@ -51,7 +51,24 @@ def normalizar_encabezado(v):
     return " ".join("".join(c for c in unicodedata.normalize("NFD", str(v or "").upper())
                            if unicodedata.category(c) != "Mn").split())
 
-CAMPOS_NO_PUBLICAR = {"detallePagos", "saldoContrato", "primerDevengado", "montoAdelanto"}
+CAMPOS_NO_PUBLICAR = {"cuantia", "montoContratado", "montoAdjudicado", "montoCCP2026", "montoPrevision2027", "montoPrevision2028", "montoPrevision2029", "montoPrevision2030", "primerDevengado", "detallePagos", "saldoContrato", "montoAdelanto"}
+REFERENCIA_PRESUPUESTAL = re.compile(r"^(?:ccp|prevision)20\d{2}$", re.I)
+SOLO_IMPORTE = re.compile(r"^[+\-]?\s*\d[\d.,\s]*$")
+MONEDA = re.compile(r"(?:S\s*/\.?|US\$|USD\b|PEN\b|\$|€)\s*[+\-]?\s*\d(?:[\d.,]|\s+(?=\d))*|\b\d(?:[\d.,]|\s+(?=\d))*\s*(?:soles|dólares|dolares|euros)\b", re.I)
+IMPORTE_ETIQUETADO = re.compile(r"((?:cuant[ií]a|monto|importe|saldo|adelanto|devengado)(?:\s+(?:estimad[oa]|adjudicad[oa]|contratad[oa]|total|del contrato|referencial))?\s*[:=]\s*)[+\-]?\d(?:[\d.,]|\s+(?=\d))*", re.I)
+
+
+def registro_publico(registro):
+    limpio = {}
+    for clave, valor in registro.items():
+        if clave in CAMPOS_NO_PUBLICAR or re.match(r"^(?:monto|saldo|cuantia|importe|primerDevengado|detallePagos)", clave, re.I):
+            continue
+        if REFERENCIA_PRESUPUESTAL.fullmatch(clave) and SOLO_IMPORTE.fullmatch(str(valor).strip()):
+            continue
+        if isinstance(valor, str):
+            valor = IMPORTE_ETIQUETADO.sub(r"\1[importe interno]", MONEDA.sub("[importe interno]", valor))
+        limpio[clave] = valor
+    return limpio
 
 
 def texto(celda):
@@ -167,7 +184,7 @@ def convertir_excel(path):
             registro["fechaEsperada"] = registro.get("plazoEntrega", "")
             registro["nuevaConvocatoria"] = nueva_convocatoria(registro)
             registro["filaExcel"] = n
-            rows.append(registro)
+            rows.append(registro_publico(registro))
         if len(rows) < 10:
             raise ValueError("Solo se detectaron %d registros. Se bloqueó la publicación para evitar un reemplazo accidental." % len(rows))
         ids = [r["id"] for r in rows]
@@ -210,7 +227,8 @@ def main():
     sha = actual.get("sha")
     if not sha:
         raise RuntimeError("No se encontró la base central en GitHub.")
-    # Obtener la cantidad anterior, cuando el archivo es pequeño.
+    # Conservar las capturas de cronogramas ya publicadas.
+    previous = {}
     try:
         previous = json.loads(base64.b64decode(actual["content"]).decode("utf-8"))
         print("Registros publicados anteriormente:", len(previous.get("records", [])))
@@ -225,6 +243,7 @@ def main():
         "publishedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
         "recordCount": len(rows),
         "records": rows,
+        **({"schedules": previous["schedules"]} if isinstance(previous.get("schedules"), list) else {}),
     }
     content = base64.b64encode(json.dumps(documento, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).decode("ascii")
     payload = {
