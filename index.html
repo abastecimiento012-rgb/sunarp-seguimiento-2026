@@ -936,6 +936,18 @@ html[data-sun-theme="dark"] #sunProcedures2026Panel .sun-proc2026-table tr:focus
  #sunProcedures2026Panel .sun-proc2026-table tbody tr:last-child td{border-bottom:0!important}
  html[data-sun-theme="dark"] #sunProcedures2026Panel .sun-proc2026-scroll{background:#17273b!important;border-color:#35506a!important}
 }
+</style>
+<style id="sunUserAreaPriorityStyles2026">
+#sunAlertsDaily2026 .sun-user-area-priority{margin:14px 0 18px;padding:14px;border:1px solid var(--ui-line,#cbd8e6);border-radius:12px}
+#sunAlertsDaily2026 .sun-user-area-priority h4{margin:0 0 5px;font-size:17px}
+#sunAlertsDaily2026 .sun-user-area-priority>p{margin:0 0 10px;font-size:13px}
+#sunUserAreaItems2026{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:9px}
+#sunUserAreaItems2026 .sun-due-item{min-width:0;margin:0}
+#sunUserAreaItems2026 h5{margin:8px 0;font-size:14px;overflow-wrap:anywhere}
+#sunUserAreaItems2026 .sun-due-item-stage{margin:0 0 6px}
+#sunUserAreaItems2026 dl{margin:5px 0 10px;font-size:12px}
+#sunUserAreaItems2026 dt{font-weight:700}
+#sunUserAreaItems2026 dd{margin:0 0 5px}
 </style><style id="sunAlertsDailyStyles2026">
 .sun-daily{margin:0 auto 20px;padding:19px;max-width:1600px;background:#fff;border:1px solid #d9e5f1;border-radius:15px;color:#23445e}
 .sun-daily-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
@@ -2239,6 +2251,11 @@ html[data-sun-theme="dark"] #sunTimelineSimulator .sc-urgency{border-color:#70b8
   <div><h3>🔔 Alertas y plazos por especialista</h3><p>Pendientes de Hermes, Sheyla y Sonia, según las fechas de entrega y los hitos previstos. Abre cada tarjeta para revisar sus servicios.</p></div>
   <div id="sunDailyDate" class="sun-daily-date" aria-live="polite"></div>
  </div>
+ <section class="sun-user-area-priority" aria-labelledby="sunUserAreaTitle2026">
+  <h4 id="sunUserAreaTitle2026">Pendientes del área usuaria <span id="sunUserAreaCount2026" aria-live="polite"></span></h4>
+  <p>Revisa primero los plazos de atención más cercanos y los riesgos para la continuidad del servicio. El vencimiento de un contrato no es un plazo de respuesta del área usuaria.</p>
+  <div id="sunUserAreaItems2026"></div>
+ </section>
  <div id="sunDueOverview2026" class="sun-due-overview" aria-live="polite"></div>
  <div class="sun-due-tools">
   <p>Los plazos transcurridos se señalan <strong>para verificar su cumplimiento</strong>; no se considera automáticamente que la actuación esté incumplida.</p>
@@ -4550,7 +4567,57 @@ html[data-sun-theme="dark"] .sun-proc2026-segment[data-sun-proc-segment="prepara
    '<div class="sun-due-item-actions"><button type="button" class="sun-due-item-button" data-daily-ficha="'+t.index+'" aria-label="Ver ficha de '+esc(t.service)+'">👁 Ver ficha</button>'+
    '<label class="sun-due-check"><input type="checkbox" data-due-check="'+esc(t.id)+'" '+(mark?'checked':'')+' aria-label="Marcar revisado hoy: '+esc(t.service)+'">Revisado hoy</label></div></article>';
  }
+
+ function markedForUserArea(r){
+  const mark=v=>/^PENDIENTE(?:\s+(?:DE|DEL)(?:\s+LA)?)?\s+AREA USUARIA[.!]?$/.test(norm(v));
+  return mark(r.estado)||mark(r.estadoNueva)||String(r.observaciones??'').split(/\r?\n/).some(mark);
+ }
+ const limaKey=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'});
+ function limaDays(d){
+  const parts=Object.fromEntries(limaKey.formatToParts(new Date()).map(p=>[p.type,p.value]));
+  return (Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(+parts.year,+parts.month-1,+parts.day))/86400000;
+ }
+ function areaDeadline(r){
+  const column=dateStrict(r.plazoEntrega);
+  if(column)return {date:column,time:'',origin:''};
+  const remark=String(r.observaciones??'');
+  // Only an explicitly requested deadline, not generic dates, projections, or a contract expiry.
+  const m=remark.match(/se\s+solicit[oó]\s+a\s+[^.!?\n]{1,145}?\s+hasta\s+el\s+(\d{1,2}[./-]\d{1,2}[./-]\d{4})(?:\s+a\s+las\s+([0-2]\d:[0-5]\d))?/i);
+  const date=m&&dateStrict(m[1]);
+  return date?{date,time:m[2]||'',origin:' (según el detalle)'}:null;
+ }
+ function areaPriority(due,expiry){
+  if(due!==null&&due<0)return {rank:0,label:'Plazo transcurrido: verificar',kind:'overdue'};
+  if(due===0)return {rank:0,label:'Atender hoy',kind:'today'};
+  if(due!==null&&due<=7)return {rank:1,label:'Plazo de atención próximo',kind:'soon'};
+  if(expiry!==null&&expiry<0)return {rank:0,label:'Continuidad: verificar vigencia',kind:'overdue'};
+  if(expiry!==null&&expiry<=30)return {rank:1,label:'Priorizar por continuidad',kind:'soon'};
+  if(expiry!==null&&expiry<=45)return {rank:2,label:'Vencimiento próximo',kind:'soon'};
+  return {rank:3,label:'En seguimiento',kind:'nodate'};
+ }
+ function renderUserArea(){
+  const entries=(Array.isArray(data)?data:[]).map((r,index)=>({r,index}))
+   .filter(({r})=>markedForUserArea(r)&&!finished(r)&&!/\b(CANCELADO|CULMINADO|DESIERTO)\b/.test(norm(r.estadoNueva)))
+   .map(({r,index})=>{
+    const deadline=areaDeadline(r), end=dateStrict(r.vencimiento);
+    const due=deadline?limaDays(deadline.date):null, expiry=end?limaDays(end):null;
+    return {r,index,deadline,end,due,expiry,priority:areaPriority(due,expiry)};
+   }).sort((a,b)=>a.priority.rank-b.priority.rank||
+    Math.min(a.due??Infinity,a.expiry??Infinity)-Math.min(b.due??Infinity,b.expiry??Infinity)||
+    String(a.r.descripcion).localeCompare(String(b.r.descripcion),'es'));
+  $('sunUserAreaCount2026').textContent='('+entries.length+')';
+  $('sunUserAreaItems2026').innerHTML=entries.length?entries.map(({r,index,deadline,end,expiry,priority})=>{
+   const dueLabel=deadline?displayDate(deadline.date)+(deadline.time?' a las '+deadline.time:'')+deadline.origin:'Sin fecha registrada';
+   const expiryLabel=end?displayDate(end)+(expiry>=0?' ('+expiry+' días)':' (fecha transcurrida)'):'Sin vencimiento registrado';
+   const service=fmt(r.descripcion), specialist=valid(r.especialista)?' · Seguimiento: '+fmt(r.especialista):'';
+   return '<article class="sun-due-item"><span class="sun-due-status '+priority.kind+'">'+esc(priority.label)+'</span>'+
+    '<h5>'+esc(service)+'</h5><p class="sun-due-item-stage">Área usuaria: '+esc(valid(r.area)?fmt(r.area):'Por confirmar')+esc(specialist)+'</p>'+
+    '<dl><dt>Plazo de atención</dt><dd>'+esc(dueLabel)+'</dd><dt>Vencimiento contractual</dt><dd>'+esc(expiryLabel)+'</dd></dl>'+
+    '<button type="button" class="sun-due-item-button" data-daily-ficha="'+index+'" aria-label="Ver ficha de '+esc(service)+'">Ver ficha</button></article>';
+  }).join(''):'<p class="sun-due-empty">No hay procesos marcados como pendientes del área usuaria.</p>';
+ }
  function redraw(){
+  renderUserArea();
   const now=dateKey(today());
   if(now!==savedFor){savedFor=now;checked=loadChecks()}
   tasks=createTasks();
