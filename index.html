@@ -2256,6 +2256,11 @@ html[data-sun-theme="dark"] #sunTimelineSimulator .sc-urgency{border-color:#70b8
   <p>Revisa primero los plazos de atención más cercanos y los riesgos para la continuidad del servicio. El vencimiento de un contrato no es un plazo de respuesta del área usuaria.</p>
   <div id="sunUserAreaItems2026"></div>
  </section>
+ <section class="sun-user-area-priority" aria-labelledby="sunSelectionTitle2026">
+  <h4 id="sunSelectionTitle2026">Absolución de consultas e integración <span id="sunSelectionCount2026" aria-live="polite"></span></h4>
+  <p>Hitos de selección por verificar. La validación técnica del área usuaria y la publicación en el SEACE se revisan por separado.</p>
+  <div id="sunSelectionItems2026" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:9px"></div>
+ </section>
  <div id="sunDueOverview2026" class="sun-due-overview" aria-live="polite"></div>
  <div class="sun-due-tools">
   <p>Los plazos transcurridos se señalan <strong>para verificar su cumplimiento</strong>; no se considera automáticamente que la actuación esté incumplida.</p>
@@ -4616,8 +4621,42 @@ html[data-sun-theme="dark"] .sun-proc2026-segment[data-sun-proc-segment="prepara
     '<button type="button" class="sun-due-item-button" data-daily-ficha="'+index+'" aria-label="Ver ficha de '+esc(service)+'">Ver ficha</button></article>';
   }).join(''):'<p class="sun-due-empty">No hay procesos marcados como pendientes del área usuaria.</p>';
  }
+
+ function selectionFollowup(r){
+  if(!alreadyPublished(r)||/\b(CANCELADO|CULMINADO|DESIERTO)\b/.test(norm(r.estadoNueva)))return null;
+  const obs=norm(r.observaciones);
+  if(/\b(SE PUBLICARON|SE PUBLICO EN (?:EL )?SEACE EL PLIEGO|PLIEGO (?:ABSOLUTORIO )?(?:YA )?PUBLICADO|BASES (?:YA )?INTEGRADAS EL|SE INTEGRO (?:LAS )?BASES|PUBLICACION (?:DEL PLIEGO|DE LA INTEGRACION) CONFIRMADA)\b/.test(obs))return null;
+  const dates=obs.match(/\bABSOLUCION\b[^.;]{0,100}?\b(?:PARA EL|EL|PARA|:)\s*(\d{1,2}\.\d{1,2}(?:\.\d{4})?)(?!\.\d)/)||
+   obs.match(/\bPUBLICACION DEL PLIEGO\b[^.;]{0,80}?\b(?:PROGRAMADAS?|PREVISTAS?)\s+(?:PARA\s+)?(?:EL\s+)?(\d{1,2}\.\d{1,2}(?:\.\d{4})?)(?!\.\d)/);
+  const pending=/PUBLICACION DE LA INTEGRACION AUN NO CONFIRMADA|PENDIENTE VERIFICAR LA PUBLICACION DEL PLIEGO|NO SE CONFIRMO EN SEACE LA PUBLICACION DEL PLIEGO/.test(obs);
+  if(!dates&&!pending)return null;
+  const full=dates?.[1]||'';
+  const notedYear=obs.match(/\b\d{1,2}\.\d{1,2}\.(\d{4})\b/)?.[1];
+  const date=full?dateStrict(full.split('.').length===3?full:notedYear?full+'.'+notedYear:''):null;
+  const days=date?limaDays(date):null;
+  const validation=/PARA SU VALIDACION Y REMISION FORMAL AL COMITE/.test(obs);
+  return {date,days,validation};
+ }
+ function renderSelectionFollowups(){
+  const entries=(Array.isArray(data)?data:[]).map((r,index)=>({r,index,m:selectionFollowup(r)})).filter(x=>x.m)
+   .sort((a,b)=>(a.m.days??Infinity)-(b.m.days??Infinity)||String(a.r.descripcion).localeCompare(String(b.r.descripcion),'es'));
+  $('sunSelectionCount2026').textContent='('+entries.length+')';
+  $('sunSelectionItems2026').innerHTML=entries.length?entries.map(({r,index,m})=>{
+   const label=m.days===null?'Fecha por verificar':m.days<0?'Fecha transcurrida: verificar SEACE':m.days===0?'Programada para hoy':'Programada en '+m.days+' días';
+   const kind=m.days===null?'nodate':m.days<0?'overdue':m.days===0?'today':m.days<=7?'soon':'later';
+   const service=fmt(r.descripcion);
+   const action=m.validation?'Área usuaria: validar y remitir el pliego al comité. Comité: verificar la publicación de la absolución e integración.':
+   'Verificar la publicación del pliego y de las bases integradas en SEACE.';
+   return '<article class="sun-due-item"><span class="sun-due-status '+kind+'">'+esc(label)+'</span>'+
+    '<h5 style="margin:8px 0 5px;overflow-wrap:anywhere">'+esc(service)+'</h5>'+
+    '<p class="sun-due-item-stage">'+esc(m.date?'Fecha programada: '+displayDate(m.date):'Sin fecha confirmada')+' · Área usuaria: '+esc(fmt(r.area))+'</p>'+
+    '<p class="sun-due-next">'+esc(action)+'</p>'+
+    '<button type="button" class="sun-due-item-button" data-daily-ficha="'+index+'" aria-label="Ver ficha de '+esc(service)+'">Ver ficha</button></article>';
+  }).join(''):'<p class="sun-due-empty">No hay hitos de absolución e integración por verificar en los registros de selección.</p>';
+ }
  function redraw(){
   renderUserArea();
+  renderSelectionFollowups();
   const now=dateKey(today());
   if(now!==savedFor){savedFor=now;checked=loadChecks()}
   tasks=createTasks();
