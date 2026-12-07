@@ -4216,6 +4216,8 @@ html[data-sun-theme="dark"] .sun-proc2026-segment[data-sun-proc-segment="prepara
   return {date:field(r.vencimiento),message:'',kind:'normal',days};
  }
  const isSelectionStage=stage=>/^(?:EN )?(?:ETAPA|FASE) DE SELECCION$/.test(stage);
+ // La columna Estado actual del procedimiento contiene la etapa específica del Excel.
+ const isSpecificSelectionStage=stage=>/\b(?:CONSULTAS|OBSERVACIONES|INTEGRACION DE (?:LAS )?BASES|REGISTRO DE PARTICIPANTES|PRESENTACION DE (?:OFERTAS|PROPUESTAS)|CALIFICACION|EVALUACION DE (?:OFERTAS|PROPUESTAS)|BUENA PRO)\b/.test(stage);
  function newState(r){
   const announced=/^SI(?:\b|\s|-)/.test(norm(r.nuevaConvocatoria));
   if(!announced)return {kind:'none',label:'No registrada',subtitle:''};
@@ -4265,14 +4267,18 @@ html[data-sun-theme="dark"] .sun-proc2026-segment[data-sun-proc-segment="prepara
   const current=norm(procedureStage(r));
   if(current==='CANCELADO')return 'cancelado';
   if(current==='SIN REQUERIMIENTO')return 'sinRequerimiento';
-  const inSelection=isSelectionStage(current)||
-   /^(?:PROCEDIMIENTO )?CONVOCADO$|CONVOCATORIA PUBLICADA|PRESENTACION DE OFERTAS|EVALUACION DE OFERTAS|CONSULTAS Y OBSERVACIONES/.test(current);
+  const inSelection=isSelectionStage(current)||isSpecificSelectionStage(current)||
+   /^(?:PROCEDIMIENTO )?CONVOCADO$|CONVOCATORIA PUBLICADA/.test(current);
   if(ns.kind!=='relaunch'&&(inSelection||ns.kind==='published'))return 'seleccion';
   return processing?'preparatorias':hasContract(r)&&expiry(r).kind!=='expired'?'vigentes':'preparatorias';
  }
- const procedureStage=r=>/^SI(?:\b|\s|-)/.test(norm(r.nuevaConvocatoria))&&field(r.estadoNueva)!=='—'?field(r.estadoNueva):field(r.estado);
+ const procedureStage=r=>{
+  const actual=field(r.estado),next=field(r.estadoNueva);
+  if(isSelectionStage(norm(next))&&isSpecificSelectionStage(norm(actual)))return actual;
+  return /^SI(?:\b|\s|-)/.test(norm(r.nuevaConvocatoria))&&next!=='—'?next:actual;
+ };
  function displayProcedureStage(current, published){
-  return published?'FASE DE SELECCIÓN':current;
+  return published&&!isSpecificSelectionStage(norm(current))?'FASE DE SELECCIÓN':current;
  }
  if (window.sunarpPdfSections) window.sunarpPdfSections.procedimientos.sections=()=>{
   const rows=data.filter(r=>matches(r,norm(search.value)));
@@ -4324,7 +4330,7 @@ html[data-sun-theme="dark"] .sun-proc2026-segment[data-sun-proc-segment="prepara
    const heading='<tr class="sun-proc2026-group"><th colspan="4" scope="rowgroup"><span>'+esc(label)+'</span><span class="sun-proc2026-group-count">'+entries.length+' '+(entries.length===1?'registro':'registros')+'</span></th></tr>';
    return heading+entries.map(({r,i})=>{
    const end=expiry(r),number=field(r.procedimiento),follow=window.sunMonitoring2026.read(r);
-   const current=/^SI(?:\b|\s|-)/.test(norm(r.nuevaConvocatoria))&&field(r.estadoNueva)!=='—'?field(r.estadoNueva):field(r.estado);
+   const current=procedureStage(r);
    const cancelled=norm(r.estado)==='CANCELADO'||norm(r.estadoNueva)==='CANCELADO';
    const cancellationDetail=cancelled&&field(r.observaciones)!=='—'?String(r.observaciones).replace(/^\s*[-–•]\s*/,'').replace(/\s+/g,' ').trim():'';
    const eye='<button type="button" class="sun-proc2026-eye" data-sun-proc-context="'+i+'" aria-label="Abrir detalle correspondiente de '+esc(field(r.descripcion))+'" title="Abrir detalle según estado">👁 Ver ficha</button>';
@@ -4338,7 +4344,7 @@ html[data-sun-theme="dark"] .sun-proc2026-segment[data-sun-proc-segment="prepara
     :/DESIERT/.test(stageColor)?'deserted'
     :/ADJUDICAD|BUENA PRO/.test(stageColor)?'awarded'
     :/EVALUACION|CALIFICACION/.test(stageColor)?'evaluation'
-    :isSelectionStage(stageColor)||/CONVOCAD|CONVOCATORIA PUBLICADA|PUBLICADO|PRESENTACION DE OFERTAS|CONSULTAS Y OBSERVACIONES/.test(stageColor)||ns.kind==='published'?'called'
+    :isSelectionStage(stageColor)||isSpecificSelectionStage(stageColor)||/CONVOCAD|CONVOCATORIA PUBLICADA|PUBLICADO/.test(stageColor)||ns.kind==='published'?'called'
     :ns.kind==='relaunch'?'relaunch'
     :/ACTUACIONES PREPARATORIAS|INDAGACION|INTERACCION|REQUERIMIENTO|ACTOS PREPARATORIOS/.test(stageColor)||ns.kind==='ongoing'?'preparatory'
     :/PENDIENTE|SIN ACTUACIONES|SIN REQUERIMIENTO|POR VERIFICAR/.test(stageColor)||pending?'pending'
